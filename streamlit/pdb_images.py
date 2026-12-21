@@ -72,9 +72,8 @@ def get_pdb_image_url(gene: str) -> dict | None:
     info = GENE_PDB_MAPPING[gene_upper]
     pdb_id = info["pdb_id"].lower()
 
-    # URL format: middle 2 characters of PDB ID determine subdirectory
-    middle2 = pdb_id[1:3]
-    url = f"https://cdn.rcsb.org/images/structures/{middle2}/{pdb_id}/{pdb_id}_assembly-1.jpeg"
+    # RCSB serves images under the extended PDB ID: "pdb_0000" + 4-char ID
+    url = f"https://cdn.rcsb.org/images/structures/pdb/pdb_0000{pdb_id}_assembly-1.jpeg"
 
     return {
         "url": url,
