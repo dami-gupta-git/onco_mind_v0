@@ -15,7 +15,7 @@ data/
 │   ├── CRISPRGeneEffect.csv
 │   ├── prism-repurposing-20q2-primary-screen-logfold-change.csv
 │   ├── prism-repurposing-20q2-primary-screen-replicate-treatment-info.csv
-│   └── sample_info.csv
+│   └── Model.csv
 ├── fda/                    # Raw FDA downloads
 │   └── Table of Pharmacogenomic Biomarkers...xlsx
 ├── hotspots_msk/           # MSK cancer hotspots
@@ -56,7 +56,7 @@ Contains FDA-approved and clinical-stage biomarkers linking gene alterations to 
 Raw data file -  FDA biomarker table (original download from FDA).  
 **URL:** https://www.fda.gov/drugs/science-and-research-drugs/table-pharmacogenomic-biomarkers-drug-labeling  
 **Refresh:** Manual: Should update quarterly. It should be filtered manually to generate
-fda_oncology_biomarkers.xlsx
+fda_oncology_biomarkers.xlsx. Last refreshed 2026-12-21.
 
 #### Drug Labels (`data/processing/labels/fda_labels.json`)  
 FDA drug label indications from OpenFDA API. Initial approval dates are fetched from the drugsfda endpoint.  
@@ -81,8 +81,8 @@ Cell line dependency and drug sensitivity data.
 - `CRISPRGeneEffect.csv` - CRISPR knockout gene dependency (Chronos) scores, read locally by `fetch_gene_dependency`  
 - `prism-repurposing-20q2-primary-screen-logfold-change.csv` - PRISM drug sensitivity data (replicate/well-level, PRISM Repurposing 20Q2)  
 - `prism-repurposing-20q2-primary-screen-replicate-treatment-info.csv` - PRISM treatment info, well-keyed (joins to the logfold-change file via `column_name`)  
-- `sample_info.csv` - Cell line metadata  
-**Refresh:** Manual: should download quarterly  
+- `Model.csv` - Cell line metadata (release 26Q3; replaces `sample_info.csv`)  
+**Refresh:** Manual: should download quarterly. Last downloaded 2026-12-21 (DepMap Public 26Q3).  
 
 **Note:** DepMap's live task-based dependency API (`/portal/api/download/custom`) is now gated by Cloudflare Turnstile bot verification and cannot be queried programmatically. Gene dependency data is read from the local `CRISPRGeneEffect.csv` bulk download instead.
 
@@ -100,6 +100,8 @@ To populate the FDA labels cache:
 python scripts/prefetch_fda_labels.py
 ```
 
+The script strips the "(1)", "(2)" row suffixes from drug names, fetches one drug at a time (the OpenFDA API rate-limits concurrent requests), and caches only successful lookups. Drugs with no label found are listed in the log.
+
 **Input:** `data/processing/fda_oncology_biomarkers.xlsx`
 **Output:** `data/processing/labels/fda_labels.json`
 
@@ -109,13 +111,13 @@ The cache is also populated on-demand when querying drugs not yet cached.
 
 | File                                                    | Location                 | Source                                                                                                     | Cadence | Next Refresh | Description                            |
 |---------------------------------------------------------|--------------------------|------------------------------------------------------------------------------------------------------------|---------|--------------|----------------------------------------|
-| `Table of Pharmacogenomic Biomarkers...xlsx`            | `data/fda/`              | [FDA](https://www.fda.gov/drugs/science-and-research-drugs/table-pharmacogenomic-biomarkers-drug-labeling) | Quarterly | 2025-04-01 | Raw FDA biomarker table                |
-| `fda_oncology_biomarkers.xlsx`                          | `data/processing/`       | Filtered from above                                                                                        | Quarterly | 2025-04-01 | Oncology-only subset of FDA biomarkers |
-| `OmicsSomaticMutations.csv`                             | `data/depmap/`           | [DepMap](https://depmap.org/portal/)                                                                       | Quarterly | 2025-04-01 | Cell line mutation profiles            |
-| `CRISPRGeneEffect.csv`                                  | `data/depmap/`           | [DepMap](https://depmap.org/portal/)                                                                       | Quarterly | 2025-04-01 | CRISPR gene dependency (Chronos) scores |
+| `Table of Pharmacogenomic Biomarkers...xlsx`            | `data/fda/`              | [FDA](https://www.fda.gov/drugs/science-and-research-drugs/table-pharmacogenomic-biomarkers-drug-labeling) | Quarterly | 2027-03-21 | Raw FDA biomarker table                |
+| `fda_oncology_biomarkers.xlsx`                          | `data/processing/`       | Filtered from above                                                                                        | Quarterly | 2027-03-21 | Oncology-only subset of FDA biomarkers |
+| `OmicsSomaticMutations.csv`                             | `data/depmap/`           | [DepMap](https://depmap.org/portal/)                                                                       | Quarterly | 2027-03-21 | Cell line mutation profiles            |
+| `CRISPRGeneEffect.csv`                                  | `data/depmap/`           | [DepMap](https://depmap.org/portal/)                                                                       | Quarterly | 2027-03-21 | CRISPR gene dependency (Chronos) scores |
 | `prism-repurposing-20q2-primary-screen-logfold-change.csv` | `data/depmap/`        | [DepMap](https://depmap.org/portal/)                                                                       | Quarterly | 2025-04-01 | PRISM drug sensitivity data            |
 | `prism-repurposing-20q2-primary-screen-replicate-treatment-info.csv` | `data/depmap/` | [DepMap](https://depmap.org/portal/)                                                                       | Quarterly | 2025-04-01 | PRISM treatment info                   |
-| `sample_info.csv`                                       | `data/depmap/`           | [DepMap](https://depmap.org/portal/)                                                                       | Quarterly | 2025-04-01 | Cell line metadata                     |
+| `Model.csv`                                              | `data/depmap/`           | [DepMap](https://depmap.org/portal/)                                                                       | Quarterly | 2027-03-21 | Cell line metadata                     |
 | `hotspots.txt`                                          | `data/hotspots_msk/`     | [Cancer Hotspots](https://cancerhotspots.org)                                                              | TBD | TBD | MSK mutation hotspots                  |
 
 ## Processing/Cached Files

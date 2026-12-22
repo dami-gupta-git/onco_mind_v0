@@ -3,24 +3,28 @@
 Prefetch FDA drug labels for all drugs in the oncology biomarker table.
 
 This script:
-1. Reads unique drugs from fda_oncology_biomarkers.xlsx
-2. Fetches the indications_and_usage section from OpenFDA for each drug
-3. Saves results to data/processing/fda_labels.json
+1. Reads unique drugs from fda_oncology_biomarkers.xlsx, dropping the "(1)", "(2)"
+   row-number suffixes the FDA table adds when a drug has several biomarker rows
+2. Fetches labels one drug at a time for drugs not already cached, using the same
+   client and cache format the application uses. Requests are sequential because
+   the OpenFDA API rate-limits concurrent requests, and the client reports a
+   rate-limited request as "not found". Only successful lookups are cached.
+3. Saves results to data/processing/labels/fda_labels.json
 """
 
-import json
+import asyncio
 import logging
+import re
 import sys
-import time
 from pathlib import Path
 
 # Add src to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 import pandas as pd
-import requests
 
-from oncomind.config.constants import PROCESSING_DATA_DIR, FDA_LABELS_FILE
+from oncomind.api.fda_drugs import get_fda_label_cache, get_openfda_client
+from oncomind.config.constants import PROCESSING_DATA_DIR, FDA_LABEL_PREFETCH_DELAY_SECONDS
 
 logging.basicConfig(
     level=logging.INFO,
@@ -28,98 +32,43 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-OPENFDA_BASE = "https://api.fda.gov/drug/label.json"
-OUTPUT_FILE = FDA_LABELS_FILE
+ROW_SUFFIX_PATTERN = re.compile(r"\s*\(\d+\)\s*$")
 
 
-def fetch_drug_label(drug_name: str) -> dict | None:
-    """Fetch FDA label for a drug from OpenFDA API."""
-    # Try brand name first, then generic name
-    for field in ["openfda.brand_name", "openfda.generic_name"]:
-        params = {
-            "search": f'{field}:"{drug_name}"',
-            "limit": 1
-        }
-        try:
-            resp = requests.get(OPENFDA_BASE, params=params, timeout=30)
-            if resp.status_code == 200:
-                data = resp.json()
-                if data.get("results"):
-                    result = data["results"][0]
-                    return {
-                        "indications_and_usage": result.get("indications_and_usage", []),
-                        "brand_name": result.get("openfda", {}).get("brand_name", []),
-                        "generic_name": result.get("openfda", {}).get("generic_name", []),
-                        "manufacturer_name": result.get("openfda", {}).get("manufacturer_name", []),
-                    }
-            elif resp.status_code == 404:
-                continue  # Try next field
-            else:
-                logger.warning(f"HTTP {resp.status_code} for {drug_name} ({field})")
-        except requests.RequestException as e:
-            logger.error(f"Request failed for {drug_name}: {e}")
+async def prefetch(drugs: list[str]) -> list[str]:
+    cache = get_fda_label_cache()
+    client = get_openfda_client()
+    not_found = []
 
-    return None
+    for i, drug in enumerate(drugs):
+        if cache.get(drug) is not None:
+            continue
+        logger.info(f"[{i + 1}/{len(drugs)}] Fetching: {drug}")
+        info = await client.get_label_info(drug)
+        if info.api_success:
+            cache.set(drug, info)
+        else:
+            not_found.append(drug)
+        await asyncio.sleep(FDA_LABEL_PREFETCH_DELAY_SECONDS)
+
+    cache.save()
+    return not_found
 
 
 def main():
-    # Read unique drugs from biomarker file
     biomarker_file = PROCESSING_DATA_DIR / "fda_oncology_biomarkers.xlsx"
     df = pd.read_excel(biomarker_file)
-    unique_drugs = sorted(df["Drug"].dropna().unique())
+    unique_drugs = sorted(
+        {ROW_SUFFIX_PATTERN.sub("", str(d)).strip() for d in df["Drug"].dropna()}
+    )
 
-    logger.info(f"Found {len(unique_drugs)} unique drugs to fetch")
+    logger.info(f"Found {len(unique_drugs)} unique drugs")
 
-    # Create output directory
-    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    not_found = asyncio.run(prefetch(unique_drugs))
 
-    # Load existing labels if any (for resuming)
-    existing_labels = {}
-    if OUTPUT_FILE.exists():
-        with open(OUTPUT_FILE) as f:
-            existing_labels = json.load(f)
-        logger.info(f"Loaded {len(existing_labels)} existing labels")
-
-    # Fetch labels
-    labels = existing_labels.copy()
-    fetched = 0
-    not_found = []
-
-    for i, drug in enumerate(unique_drugs):
-        if labels.get(drug) is not None:
-            logger.debug(f"Skipping {drug} (already fetched)")
-            continue
-
-        logger.info(f"[{i+1}/{len(unique_drugs)}] Fetching: {drug}")
-        label = fetch_drug_label(drug)
-
-        if label:
-            labels[drug] = label
-            fetched += 1
-        else:
-            not_found.append(drug)
-            labels[drug] = None  # Mark as attempted
-
-        # Rate limiting - be nice to the API
-        time.sleep(0.2)
-
-        # Save periodically
-        if fetched % 10 == 0 and fetched > 0:
-            with open(OUTPUT_FILE, "w") as f:
-                json.dump(labels, f, indent=2)
-            logger.info(f"Saved {len(labels)} labels")
-
-    # Final save
-    with open(OUTPUT_FILE, "w") as f:
-        json.dump(labels, f, indent=2)
-
-    # Report
-    found = sum(1 for v in labels.values() if v is not None)
-    logger.info(f"\nDone! Fetched {fetched} new labels")
-    logger.info(f"Total labels: {found}/{len(unique_drugs)}")
-
+    logger.info(f"Done. {len(unique_drugs) - len(not_found)}/{len(unique_drugs)} drugs have labels")
     if not_found:
-        logger.warning(f"\nNot found ({len(not_found)} drugs):")
+        logger.warning(f"No label found for {len(not_found)} drugs:")
         for drug in not_found:
             logger.warning(f"  - {drug}")
 

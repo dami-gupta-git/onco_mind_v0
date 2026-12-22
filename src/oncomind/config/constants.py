@@ -28,6 +28,9 @@ PROCESSING_DATA_DIR = _PROJECT_ROOT / "data" / "processing"
 # Individual data files
 CGI_BIOMARKERS_FILE = CGI_DATA_DIR / "cgi_biomarkers.tsv"
 FDA_LABELS_FILE = PROCESSING_DATA_DIR / "labels" / "fda_labels.json"
+
+# Pause between OpenFDA requests in the label prefetch script (seconds)
+FDA_LABEL_PREFETCH_DELAY_SECONDS = 1.0
 DRUG_NAMES_CACHE_FILE = PROCESSING_DATA_DIR / "drug_names.json"
 
 # =============================================================================
@@ -1394,8 +1397,8 @@ DEPMAP_MUTATIONS_FILE = "OmicsSomaticMutations.csv"
 DEPMAP_CRISPR_FILE = "CRISPRGeneEffect.csv"
 
 # DepMap release version
-DEPMAP_RELEASE = "DepMap+Public+24Q4"
-DEPMAP_DATA_VERSION = "DepMap Public 24Q4"
+DEPMAP_RELEASE = "DepMap+Public+26Q3"
+DEPMAP_DATA_VERSION = "DepMap Public 26Q3"
 
 # Timeout for DepMap requests (seconds)
 DEPMAP_DEFAULT_TIMEOUT = 60.0
@@ -1407,6 +1410,7 @@ DEPMAP_TOP_DRUGS_LIMIT = 10  # Maximum number of drugs to return
 DEPMAP_SENSITIVE_LINES_DISPLAY = 5  # Max sensitive cell lines to display per drug
 
 # Gene dependency threshold
+DEPMAP_MODEL_FILE = "Model.csv"
 DEPMAP_DEPENDENCY_THRESHOLD = -0.5  # Score below this = dependent
 
 

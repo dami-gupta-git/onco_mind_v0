@@ -37,6 +37,7 @@ from oncomind.config.constants import (
     DEPMAP_MUTATIONS_FILE,
     DEPMAP_CRISPR_FILE,
     DEPMAP_RELEASE,
+    DEPMAP_MODEL_FILE,
     DEPMAP_DATA_VERSION,
     DEPMAP_DEFAULT_TIMEOUT,
     DEPMAP_SENSITIVITY_THRESHOLD,
@@ -328,7 +329,7 @@ class DepMapClient:
         # Path to local data files
         data_dir = Path(__file__).parent.parent.parent.parent / "data" / "depmap"
         mutations_file = data_dir / DEPMAP_MUTATIONS_FILE
-        sample_info_file = data_dir / "sample_info.csv"
+        model_file = data_dir / DEPMAP_MODEL_FILE
 
         if not mutations_file.exists():
             logger.warning(f"Mutations file not found: {mutations_file}")
@@ -386,17 +387,25 @@ class DepMapClient:
                 logger.debug(f"No mutations found for {gene} {variant or ''}")
                 return []
 
-            # Join with sample_info for cell line metadata
-            if sample_info_file.exists():
+            # Join with Model.csv for cell line metadata
+            if model_file.exists():
                 sample_info = pd.read_csv(
-                    sample_info_file,
+                    model_file,
                     usecols=[
-                        "DepMap_ID",
-                        "cell_line_name",
-                        "CCLE_Name",
-                        "primary_disease",
-                        "Subtype",
+                        "ModelID",
+                        "CellLineName",
+                        "CCLEName",
+                        "OncotreePrimaryDisease",
+                        "OncotreeSubtype",
                     ],
+                ).rename(
+                    columns={
+                        "ModelID": "DepMap_ID",
+                        "CellLineName": "cell_line_name",
+                        "CCLEName": "CCLE_Name",
+                        "OncotreePrimaryDisease": "primary_disease",
+                        "OncotreeSubtype": "Subtype",
+                    }
                 )
                 mutations_df = mutations_df.merge(
                     sample_info,
